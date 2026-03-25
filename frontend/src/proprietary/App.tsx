@@ -37,7 +37,7 @@ export default function App() {
   return (
     <Suspense fallback={<LoadingFallback />}>
       <Routes>
-        {/* Mobile scanner route - no backend needed, pure P2P WebRTC */}
+        {/* Rota do scanner mobile - totalmente pública (P2P WebRTC) */}
         <Route
           path="/mobile-scanner"
           element={
@@ -47,20 +47,24 @@ export default function App() {
           }
         />
 
-        {/* All other routes need AppProviders for backend integration */}
+        {/* Todas as outras rotas (Ferramentas, Admin e Contas) */}
         <Route
           path="*"
           element={
             <AppProviders>
               <AppLayout>
                 <Routes>
-                  {/* Auth routes - no nested providers needed */}
+                  {/* Rotas de Autenticação - Públicas */}
                   <Route path="/login" element={<Login />} />
                   <Route path="/signup" element={<Signup />} />
                   <Route path="/auth/callback" element={<AuthCallback />} />
                   <Route path="/invite/:token" element={<InviteAccept />} />
 
-                  {/* Main app routes - Landing handles auth logic */}
+                  {/* Como queremos que as ferramentas sejam públicas, 
+                    deixamos todas as URLs caírem no <Landing />. 
+                    A lógica de bloquear *apenas* a área de Admin/Conta
+                    deve ser feita dentro do próprio componente Landing.tsx!
+                  */}
                   <Route path="/*" element={<Landing />} />
                 </Routes>
                 <Onboarding />

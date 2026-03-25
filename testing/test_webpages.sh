@@ -53,7 +53,7 @@ test_url() {
 # Main function to test all URLs from the list in parallel
 test_all_urls() {
   local url_file="$1"
-  local base_url="${2:-"http://localhost:8080"}"
+  local base_url="${2:-"http://192.168.2.197:8080"}"
   local max_parallel="${3:-10}"  # Default to 10 parallel processes
   local failed_count=0
   local total_count=0

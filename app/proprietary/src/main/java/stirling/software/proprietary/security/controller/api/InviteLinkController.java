@@ -29,6 +29,9 @@ import stirling.software.proprietary.security.service.UserService;
 @InviteApi
 @Slf4j
 @RequiredArgsConstructor
+@RestController
+@RequestMapping("/api/v1/admin")
+@PreAuthorize("hasRole('ADMIN')")
 public class InviteLinkController {
 
     private final InviteTokenRepository inviteTokenRepository;

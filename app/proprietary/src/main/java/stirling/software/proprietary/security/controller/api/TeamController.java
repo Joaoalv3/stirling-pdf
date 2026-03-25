@@ -25,6 +25,9 @@ import stirling.software.proprietary.security.service.TeamService;
 @Slf4j
 @RequiredArgsConstructor
 @PremiumEndpoint
+@RestController
+@RequestMapping("/api/v1/admin")
+@PreAuthorize("hasRole('ADMIN')")
 public class TeamController {
 
     private final TeamRepository teamRepository;
@@ -59,7 +62,7 @@ public class TeamController {
         Team team = existing.get();
 
         // Prevent renaming the Internal team
-        if (team.getName().equals(TeamService.INTERNAL_TEAM_NAME)) {
+        if (TeamService.INTERNAL_TEAM_NAME.equals(team.getName())) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Map.of("error", "Cannot rename Internal team."));
         }
@@ -82,7 +85,7 @@ public class TeamController {
         Team team = teamOpt.get();
 
         // Prevent deleting the Internal team
-        if (team.getName().equals(TeamService.INTERNAL_TEAM_NAME)) {
+        if (TeamService.INTERNAL_TEAM_NAME.equals(team.getName())) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Map.of("error", "Cannot delete Internal team."));
         }
@@ -115,7 +118,7 @@ public class TeamController {
         Team team = teamOpt.get();
 
         // Prevent adding users to the Internal team
-        if (team.getName().equals(TeamService.INTERNAL_TEAM_NAME)) {
+        if (TeamService.INTERNAL_TEAM_NAME.equals(team.getName())) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Map.of("error", "Cannot add users to Internal team."));
         }
@@ -130,7 +133,7 @@ public class TeamController {
 
         // Check if user is in the Internal team - prevent moving them
         if (user.getTeam() != null
-                && user.getTeam().getName().equals(TeamService.INTERNAL_TEAM_NAME)) {
+                && TeamService.INTERNAL_TEAM_NAME.equals(user.getTeam().getName())) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Map.of("error", "Cannot move users from Internal team."));
         }

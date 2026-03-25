@@ -12,6 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -504,6 +506,55 @@ public class GlobalExceptionHandler {
      * @param request the HTTP servlet request
      * @return ProblemDetail with HTTP 400 BAD_REQUEST
      */
+    /**
+     * Handle authorization failures and return HTTP 403 instead of bubbling up as an unexpected
+     * runtime exception.
+     *
+     * <p>When thrown: When a user is authenticated but does not have permission to access a
+     * resource, or when method-level authorization denies access.
+     *
+     * <p>Client action: Authenticate with an account that has permission for the target resource,
+     * or use a public endpoint instead.
+     *
+     * @param ex the authorization exception
+     * @param request the HTTP servlet request
+     * @return ProblemDetail with HTTP 403 FORBIDDEN
+     */
+    @ExceptionHandler({AuthorizationDeniedException.class, AccessDeniedException.class})
+    public ResponseEntity<ProblemDetail> handleAccessDenied(
+            Exception ex, HttpServletRequest request) {
+        log.warn("Access denied at {}: {}", request.getRequestURI(), ex.getMessage());
+
+        String userMessage =
+                getLocalizedMessage(
+                        "error.accessDenied",
+                        "You do not have permission to access this resource.");
+
+        String title = getLocalizedMessage("error.accessDenied.title", "Access Denied");
+
+        ProblemDetail problemDetail =
+                createBaseProblemDetail(HttpStatus.FORBIDDEN, userMessage, request);
+        problemDetail.setType(URI.create("https://stirlingpdf.io/problems/access-denied"));
+        problemDetail.setTitle(title);
+        problemDetail.setProperty("title", title);
+
+        addStandardHints(
+                problemDetail,
+                "error.accessDenied.hints",
+                List.of(
+                        "Log in with an account that has permission to access this resource.",
+                        "If you believe this is incorrect, contact the administrator.",
+                        "For public access, use only the public PDF tool endpoints."));
+
+        problemDetail.setProperty(
+                "actionRequired",
+                "Authenticate with a permitted account or use a public endpoint.");
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .contentType(PROBLEM_JSON)
+                .body(problemDetail);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpServletRequest request) {

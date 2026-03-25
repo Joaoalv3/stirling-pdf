@@ -32,6 +32,8 @@ import stirling.software.proprietary.security.service.DatabaseService;
 @PreAuthorize("hasRole('ROLE_ADMIN')")
 @Conditional(H2SQLCondition.class)
 @RequiredArgsConstructor
+@RestController
+@RequestMapping("/api/v1/admin")
 public class DatabaseController {
 
     private final DatabaseService databaseService;

@@ -35,7 +35,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import stirling.software.common.configuration.AppConfig;
 import stirling.software.common.model.ApplicationProperties;
-import stirling.software.common.util.RequestUriUtils;
 import stirling.software.proprietary.security.CustomAuthenticationFailureHandler;
 import stirling.software.proprietary.security.CustomAuthenticationSuccessHandler;
 import stirling.software.proprietary.security.CustomLogoutSuccessHandler;
@@ -147,15 +146,12 @@ public class SecurityConfiguration {
                     "CORS configured with allowed origin patterns from settings.yml: {}",
                     configuredOrigins);
         } else {
-            // Default to allowing all origins when nothing is configured
             cfg.setAllowedOriginPatterns(List.of("*"));
             log.info(
                     "No CORS allowed origins configured in settings.yml (system.corsAllowedOrigins); allowing all origins.");
         }
 
-        // Explicitly configure supported HTTP methods (include OPTIONS for preflight)
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-
         cfg.setAllowedHeaders(
                 List.of(
                         "Authorization",
@@ -166,7 +162,6 @@ public class SecurityConfiguration {
                         "X-API-KEY",
                         "X-CSRF-TOKEN",
                         "X-XSRF-TOKEN"));
-
         cfg.setExposedHeaders(
                 List.of(
                         "WWW-Authenticate",
@@ -190,12 +185,11 @@ public class SecurityConfiguration {
             @Lazy IPRateLimitingFilter rateLimitingFilter,
             @Lazy JwtAuthenticationFilter jwtAuthenticationFilter)
             throws Exception {
-        // Enable CORS only if we have configured origins
+
         CorsConfigurationSource corsSource = corsConfigurationSource();
         if (corsSource != null) {
             http.cors(cors -> cors.configurationSource(corsSource));
         } else {
-            // Explicitly disable CORS when no origins are configured
             http.cors(cors -> cors.disable());
         }
 
@@ -215,7 +209,6 @@ public class SecurityConfiguration {
             http.authenticationProvider(daoAuthenticationProvider());
             http.requestCache(requestCache -> requestCache.requestCache(new NullRequestCache()));
 
-            // Configure exception handling for API endpoints
             http.exceptionHandling(
                     exceptions ->
                             exceptions.defaultAuthenticationEntryPointFor(
@@ -237,49 +230,98 @@ public class SecurityConfiguration {
                                     .clearAuthentication(true)
                                     .invalidateHttpSession(true)
                                     .deleteCookies("JSESSIONID", "remember-me", "stirling_jwt"));
+
             http.rememberMe(
-                    rememberMeConfigurer -> // Use the configurator directly
-                    rememberMeConfigurer
+                    rememberMeConfigurer ->
+                            rememberMeConfigurer
                                     .tokenRepository(persistentTokenRepository())
-                                    .tokenValiditySeconds( // 14 days
-                                            14 * 24 * 60 * 60)
-                                    .userDetailsService( // Your existing UserDetailsService
-                                            userDetailsService)
-                                    .useSecureCookie( // Enable secure cookie
-                                            true)
-                                    .rememberMeParameter( // Form parameter name
-                                            "remember-me")
-                                    .rememberMeCookieName( // Cookie name
-                                            "remember-me")
+                                    .tokenValiditySeconds(14 * 24 * 60 * 60)
+                                    .userDetailsService(userDetailsService)
+                                    .useSecureCookie(true)
+                                    .rememberMeParameter("remember-me")
+                                    .rememberMeCookieName("remember-me")
                                     .alwaysRemember(false));
+
             http.authorizeHttpRequests(
                     authz ->
-                            authz.requestMatchers(
-                                            req -> {
-                                                String uri = req.getRequestURI();
-                                                String contextPath = req.getContextPath();
-                                                // Check if it's a public auth endpoint or static
-                                                // resource
-                                                return RequestUriUtils.isStaticResource(
-                                                                contextPath, uri)
-                                                        || RequestUriUtils.isPublicAuthEndpoint(
-                                                                uri, contextPath);
-                                            })
+                            authz
+                                    // ------------------------------------------------------------
+                                    // 1) ÁREA ADMINISTRATIVA - SOMENTE ADMIN
+                                    // ------------------------------------------------------------
+                                    .requestMatchers("/api/v1/admin/**")
+                                    .hasRole("ADMIN")
+                                    .requestMatchers("/api/v1/settings/admin/**")
+                                    .hasRole("ADMIN")
+                                    .requestMatchers("/api/v1/database/**")
+                                    .hasRole("ADMIN")
+                                    .requestMatchers("/api/v1/proprietary/ui-data/admin-settings")
+                                    .hasRole("ADMIN")
+                                    .requestMatchers("/api/v1/proprietary/ui-data/teams/**")
+                                    .hasRole("ADMIN")
+                                    .requestMatchers("/api/v1/proprietary/ui-data/database")
+                                    .hasRole("ADMIN")
+
+                                    // ------------------------------------------------------------
+                                    // 2) ROTAS QUE DEPENDEM DE CONTA LOGADA
+                                    // ------------------------------------------------------------
+                                    .requestMatchers("/api/v1/user/**")
+                                    .authenticated()
+                                    .requestMatchers("/api/v1/team/**")
+                                    .authenticated()
+                                    .requestMatchers("/api/v1/auth/me")
+                                    .authenticated()
+                                    .requestMatchers("/api/v1/auth/logout")
+                                    .authenticated()
+                                    .requestMatchers("/api/v1/proprietary/signatures/**")
+                                    .authenticated()
+
+                                    // ------------------------------------------------------------
+                                    // 3) FERRAMENTAS PÚBLICAS DO SITE
+                                    // ------------------------------------------------------------
+                                    .requestMatchers("/api/v1/general/**")
                                     .permitAll()
+                                    .requestMatchers("/api/v1/convert/**")
+                                    .permitAll()
+                                    .requestMatchers("/api/v1/misc/**")
+                                    .permitAll()
+                                    .requestMatchers("/api/v1/security/**")
+                                    .permitAll()
+                                    .requestMatchers("/api/v1/info/**")
+                                    .permitAll()
+                                    .requestMatchers("/api/v1/ui-data/**")
+                                    .permitAll()
+
+                                    // ------------------------------------------------------------
+                                    // 4) RECURSOS DO FRONTEND E AUTENTICAÇÃO PÚBLICA
+                                    // ------------------------------------------------------------
+                                    .requestMatchers(
+                                            "/",
+                                            "/index.html",
+                                            "/login",
+                                            "/perform_login",
+                                            "/logout",
+                                            "/error",
+                                            "/favicon.ico",
+                                            "/static/**",
+                                            "/assets/**",
+                                            "/css/**",
+                                            "/js/**",
+                                            "/images/**",
+                                            "/fonts/**")
+                                    .permitAll()
+
+                                    // ------------------------------------------------------------
+                                    // 5) REGRA FINAL
+                                    // ------------------------------------------------------------
                                     .anyRequest()
                                     .authenticated());
-            // Handle User/Password Logins
+
             if (securityProperties.isUserPass()) {
-                // v2: Authentication is handled via API (/api/v1/auth/login), not form login
-                // We configure form login to handle Spring Security redirects,
-                // but use /perform_login as the processing URL so /login remains a React route
                 http.formLogin(
                         formLogin ->
                                 formLogin
-                                        .loginPage("/login") // Redirect here when unauthenticated
-                                        .loginProcessingUrl(
-                                                "/perform_login") // Process form posts here (not
-                                        // /login)
+                                        .loginPage("/login")
+                                        .loginProcessingUrl("/perform_login")
                                         .successHandler(
                                                 new CustomAuthenticationSuccessHandler(
                                                         loginAttemptService,
@@ -290,7 +332,7 @@ public class SecurityConfiguration {
                                                         loginAttemptService, userService))
                                         .permitAll());
             }
-            // Handle OAUTH2 Logins
+
             if (securityProperties.isOauth2Active()) {
                 http.oauth2Login(
                         oauth2 -> {
@@ -312,7 +354,6 @@ public class SecurityConfiguration {
                                                     jwtService,
                                                     licenseSettingsService))
                                     .failureHandler(new CustomOAuth2AuthenticationFailureHandler())
-                                    // Add existing Authorities from the database
                                     .userInfoEndpoint(
                                             userInfoEndpoint ->
                                                     userInfoEndpoint
@@ -327,7 +368,7 @@ public class SecurityConfiguration {
                                     .permitAll();
                         });
             }
-            // Handle SAML
+
             if (securityProperties.isSaml2Active() && runningProOrHigher) {
                 OpenSaml4AuthenticationProvider authenticationProvider =
                         new OpenSaml4AuthenticationProvider();
@@ -362,9 +403,11 @@ public class SecurityConfiguration {
                         .saml2Metadata(metadata -> {});
             }
         } else {
-            log.debug("Login is not enabled.");
+            log.debug(
+                    "Login is not enabled. TODAS AS REGRAS FORAM IGNORADAS. O sistema está totalmente público.");
             http.authorizeHttpRequests(authz -> authz.anyRequest().permitAll());
         }
+
         return http.build();
     }
 
@@ -376,7 +419,6 @@ public class SecurityConfiguration {
 
     @Bean
     public IPRateLimitingFilter rateLimitingFilter() {
-        // Example limit TODO add config level
         int maxRequestsPerIp = 1000000;
         return new IPRateLimitingFilter(maxRequestsPerIp, maxRequestsPerIp);
     }

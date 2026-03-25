@@ -9,6 +9,18 @@ interface SignatureStorageCapabilities {
 }
 
 /**
+ * Função auxiliar para verificar se o usuário está autenticado.
+ * Evita requisições desnecessárias para a API que retornariam 403 Forbidden
+ * para usuários públicos (anônimos), garantindo uma experiência sem atritos e logs limpos.
+ */
+const isAuthenticated = (): boolean => {
+  const hasToken = !!localStorage.getItem('jwt_token') || !!localStorage.getItem('token');
+  const hasCookie = document.cookie.includes('jwt_token') || document.cookie.includes('JSESSIONID') || document.cookie.includes('stirling_auth');
+  
+  return hasToken || hasCookie;
+};
+
+/**
  * Service to handle signature storage with adaptive backend/localStorage fallback
  */
 class SignatureStorageService {
@@ -38,6 +50,15 @@ class SignatureStorageService {
   }
 
   private async _performDetection(): Promise<SignatureStorageCapabilities> {
+    // [NOVO] Fast fail para usuários anônimos (Alunos/Professores sem login)
+    if (!isAuthenticated()) {
+      console.log('[SignatureStorage] Usuário anônimo detectado. Usando localStorage para assinaturas.');
+      return {
+        supportsBackend: false,
+        storageType: 'localStorage',
+      };
+    }
+
     try {
       // Probe the proprietary signatures endpoint (requires authentication)
       await apiClient.get('/api/v1/proprietary/signatures', {

@@ -20,41 +20,42 @@ import "@app/utils/fileIdSafety";
 // Minimal providers for mobile scanner - no API calls, no authentication
 function MobileScannerProviders({ children }: { children: React.ReactNode }) {
   return (
-    <PreferencesProvider>
-      <RainbowThemeProvider>
-        {children}
-      </RainbowThemeProvider>
-    </PreferencesProvider>
-  );
-}
+      <PreferencesProvider>
+            <RainbowThemeProvider>
+                    {children}
+                          </RainbowThemeProvider>
+                              </PreferencesProvider>
+                                );
+                                }
 
-export default function App() {
-  return (
-    <Suspense fallback={<LoadingFallback />}>
-      <Routes>
-        {/* Mobile scanner route - no backend needed, pure P2P WebRTC */}
-        <Route
-          path="/mobile-scanner"
-          element={
-            <MobileScannerProviders>
-              <MobileScannerPage />
-            </MobileScannerProviders>
-          }
-        />
+                                export default function App() {
+                                  return (
+                                      <Suspense fallback={<LoadingFallback />}>
+                                            <Routes>
+                                                    {/* Mobile scanner route - no backend needed, pure P2P WebRTC */}
+                                                            <Route
+                                                                      path="/mobile-scanner"
+                                                                                element={
+                                                                                            <MobileScannerProviders>
+                                                                                                          <MobileScannerPage />
+                                                                                                                      </MobileScannerProviders>
+                                                                                                                                }
+                                                                                                                                        />
 
-        {/* All other routes need AppProviders for backend integration */}
-        <Route
-          path="*"
-          element={
-            <AppProviders>
-              <AppLayout>
-                <HomePage />
-                <Onboarding />
-              </AppLayout>
-            </AppProviders>
-          }
-        />
-      </Routes>
-    </Suspense>
-  );
-}
+                                                                                                                                                {/* All other routes need AppProviders for backend integration */}
+                                                                                                                                                        <Route
+                                                                                                                                                                  path="*"
+                                                                                                                                                                            element={
+                                                                                                                                                                                        <AppProviders>
+                                                                                                                                                                                                      <AppLayout>
+                                                                                                                                                                                                                      <HomePage />
+                                                                                                                                                                                                                                      <Onboarding />
+                                                                                                                                                                                                                                                    </AppLayout>
+                                                                                                                                                                                                                                                                </AppProviders>
+                                                                                                                                                                                                                                                                          }
+                                                                                                                                                                                                                                                                                  />
+                                                                                                                                                                                                                                                                                        </Routes>
+                                                                                                                                                                                                                                                                                            </Suspense>
+                                                                                                                                                                                                                                                                                              );
+                                                                                                                                                                                                                                                                                              }
+                                                                                                                                                                                                                                                                                              

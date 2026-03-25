@@ -5,7 +5,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mail.MailSendException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import io.swagger.v3.oas.annotations.Operation;
 
@@ -28,6 +31,9 @@ import stirling.software.proprietary.security.service.EmailService;
 @RequiredArgsConstructor
 @Slf4j
 @ConditionalOnProperty(value = "mail.enabled", havingValue = "true", matchIfMissing = false)
+@RestController
+@RequestMapping("/api/v1/admin")
+@PreAuthorize("hasRole('ADMIN')")
 public class EmailController {
     private final EmailService emailService;
 

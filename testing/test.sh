@@ -46,7 +46,7 @@ check_health() {
         echo "Using API key for health check: ${api_key:0:3}***"
     fi
 
-    echo "Waiting for $container_name to become reachable on http://localhost:8080/api/v1/info/status (timeout ${timeout}s)..."
+    echo "Waiting for $container_name to become reachable on http://192.168.2.197:8080/api/v1/info/status (timeout ${timeout}s)..."
     while [ $SECONDS -lt $end ]; do
         # Optional: check if container is running at all (nice for debugging)
         if ! docker ps --format '{{.Names}}' | grep -Fxq "$container_name"; then
@@ -55,9 +55,9 @@ check_health() {
 
         # Try API status endpoint with optional API key
         if [ -n "$api_key" ]; then
-            last_code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-API-KEY: $api_key" "http://localhost:8080/api/v1/info/status") || last_code="000"
+            last_code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-API-KEY: $api_key" "http://192.168.2.197:8080/api/v1/info/status") || last_code="000"
         else
-            last_code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080/api/v1/info/status") || last_code="000"
+            last_code=$(curl -s -o /dev/null -w '%{http_code}' "http://192.168.2.197:8080/api/v1/info/status") || last_code="000"
         fi
 
         # Treat any 2xx as "ready"
@@ -438,7 +438,7 @@ main() {
     if should_run_test "Webpage-Accessibility-lite"; then
         echo "Testing webpage accessibility..."
         cd "testing"
-        if ./test_webpages.sh -f webpage_urls.txt -b http://localhost:8080; then
+        if ./test_webpages.sh -f webpage_urls.txt -b http://192.168.2.197:8080; then
             passed_tests+=("Webpage-Accessibility-lite")
         else
             failed_tests+=("Webpage-Accessibility-lite")
@@ -449,7 +449,7 @@ main() {
 
     if should_run_test "Stirling-PDF-Ultra-Lite-Version-Check"; then
         echo "Testing version verification..."
-        if verify_app_version "Stirling-PDF-Ultra-Lite" "http://localhost:8080"; then
+        if verify_app_version "Stirling-PDF-Ultra-Lite" "http://192.168.2.197:8080"; then
             passed_tests+=("Stirling-PDF-Ultra-Lite-Version-Check")
             echo "Version verification passed for Stirling-PDF-Ultra-Lite"
         else
@@ -498,7 +498,7 @@ main() {
     if should_run_test "Webpage-Accessibility-full"; then
         echo "Testing webpage accessibility..."
         cd "testing"
-        if ./test_webpages.sh -f webpage_urls_full.txt -b http://localhost:8080; then
+        if ./test_webpages.sh -f webpage_urls_full.txt -b http://192.168.2.197:8080; then
             passed_tests+=("Webpage-Accessibility-full")
         else
             failed_tests+=("Webpage-Accessibility-full")
@@ -509,7 +509,7 @@ main() {
 
     if should_run_test "Stirling-PDF-Security-Fat-Version-Check"; then
         echo "Testing version verification..."
-        if verify_app_version "Stirling-PDF-Security-Fat" "http://localhost:8080"; then
+        if verify_app_version "Stirling-PDF-Security-Fat" "http://192.168.2.197:8080"; then
             passed_tests+=("Stirling-PDF-Security-Fat-Version-Check")
             echo "Version verification passed for Stirling-PDF-Security-Fat"
         else
@@ -578,7 +578,7 @@ main() {
 
     if should_run_test "Disabled-Endpoints"; then
         echo "Testing disabled endpoints..."
-        if ./testing/test_disabledEndpoints.sh -f ./testing/endpoints.txt -b http://localhost:8080; then
+        if ./testing/test_disabledEndpoints.sh -f ./testing/endpoints.txt -b http://192.168.2.197:8080; then
             passed_tests+=("Disabled-Endpoints")
         else
             failed_tests+=("Disabled-Endpoints")
@@ -588,7 +588,7 @@ main() {
 
     if should_run_test "Stirling-PDF-Fat-Disable-Endpoints-Version-Check"; then
         echo "Testing version verification..."
-        if verify_app_version "Stirling-PDF-Fat-Disable-Endpoints" "http://localhost:8080"; then
+        if verify_app_version "Stirling-PDF-Fat-Disable-Endpoints" "http://192.168.2.197:8080"; then
             passed_tests+=("Stirling-PDF-Fat-Disable-Endpoints-Version-Check")
             echo "Version verification passed for Stirling-PDF-Fat-Disable-Endpoints"
         else

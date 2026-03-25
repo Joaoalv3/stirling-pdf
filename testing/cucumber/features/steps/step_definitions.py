@@ -1,20 +1,24 @@
 import os
+import io
+import re
+import random
+import string
+import mimetypes
+import zipfile
+
 import requests
 from behave import given, when, then
 from pypdf import PdfWriter, PdfReader
 from pypdf.errors import PdfReadError
-import io
-import random
-import string
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
-import mimetypes
-import zipfile
-import re
 from PIL import Image, ImageDraw
 
-API_HEADERS = {"X-API-KEY": "123456789"}
+
+BASE_URL = os.getenv("TEST_BASE_URL", "http://localhost:8080")
+API_HEADERS = {"X-API-KEY": os.getenv("TEST_API_KEY", "123456789")}
+
 
 #########
 # GIVEN #
@@ -25,23 +29,27 @@ API_HEADERS = {"X-API-KEY": "123456789"}
 def step_generate_pdf(context, fileInput):
     context.param_name = fileInput
     context.file_name = "genericNonCustomisableName.pdf"
+
     writer = PdfWriter()
-    writer.add_blank_page(width=72, height=72)  # Single blank page
+    writer.add_blank_page(width=72, height=72)
+
     with open(context.file_name, "wb") as f:
         writer.write(f)
+
     if not hasattr(context, "files"):
         context.files = {}
+
     context.files[context.param_name] = open(context.file_name, "rb")
 
 
 @given('I use an example file at "{filePath}" as parameter "{fileInput}"')
 def step_use_example_file(context, filePath, fileInput):
     context.param_name = fileInput
-    context.file_name = filePath.split("/")[-1]
+    context.file_name = os.path.basename(filePath)
+
     if not hasattr(context, "files"):
         context.files = {}
 
-    # Ensure the file exists before opening
     try:
         example_file = open(filePath, "rb")
         context.files[context.param_name] = example_file
@@ -52,22 +60,27 @@ def step_use_example_file(context, filePath, fileInput):
 @given("the pdf contains {page_count:d} pages")
 def step_pdf_contains_pages(context, page_count):
     writer = PdfWriter()
-    for i in range(page_count):
+
+    for _ in range(page_count):
         writer.add_blank_page(width=72, height=72)
+
     with open(context.file_name, "wb") as f:
         writer.write(f)
+
     context.files[context.param_name].close()
     context.files[context.param_name] = open(context.file_name, "rb")
 
 
-# Duplicate for now...
 @given("the pdf contains {page_count:d} blank pages")
 def step_pdf_contains_blank_pages(context, page_count):
     writer = PdfWriter()
-    for i in range(page_count):
+
+    for _ in range(page_count):
         writer.add_blank_page(width=72, height=72)
+
     with open(context.file_name, "wb") as f:
         writer.write(f)
+
     context.files[context.param_name].close()
     context.files[context.param_name] = open(context.file_name, "rb")
 
@@ -81,17 +94,18 @@ def create_black_box_image(file_name, size):
     can.save()
 
 
-@given(
-    "the pdf contains {image_count:d} images of size {width:d}x{height:d} on {page_count:d} pages"
-)
-def step_impl(context, image_count, width, height, page_count):
+@given("the pdf contains {image_count:d} images of size {width:d}x{height:d} on {page_count:d} pages")
+def step_pdf_contains_images_of_size(context, image_count, width, height, page_count):
     context.param_name = "fileInput"
     context.file_name = "genericNonCustomisableName.pdf"
+
     create_pdf_with_images_and_boxes(
         context.file_name, image_count, page_count, width, height
     )
+
     if not hasattr(context, "files"):
         context.files = {}
+
     context.files[context.param_name] = open(context.file_name, "rb")
 
 
@@ -100,22 +114,18 @@ def add_black_boxes_to_image(image):
         image = Image.open(image)
 
     draw = ImageDraw.Draw(image)
-    draw.rectangle([(0, 0), image.size], fill=(0, 0, 0))  # Fill image with black
+    draw.rectangle([(0, 0), image.size], fill=(0, 0, 0))
     return image
 
 
-def create_pdf_with_images_and_boxes(
-    file_name, image_count, page_count, image_width, image_height
-):
+def create_pdf_with_images_and_boxes(file_name, image_count, page_count, image_width, image_height):
     page_width, page_height = max(letter[0], image_width), max(letter[1], image_height)
-    boxes_per_page = image_count // page_count + (
-        1 if image_count % page_count != 0 else 0
-    )
+    boxes_per_page = image_count // page_count + (1 if image_count % page_count != 0 else 0)
 
     writer = PdfWriter()
     box_counter = 0
 
-    for page in range(page_count):
+    for _ in range(page_count):
         packet = io.BytesIO()
         can = canvas.Canvas(packet, pagesize=(page_width, page_height))
 
@@ -123,86 +133,78 @@ def create_pdf_with_images_and_boxes(
             if box_counter >= image_count:
                 break
 
-            # Simulating a dynamic image creation (replace this with your actual image creation logic)
-            # For demonstration, we'll create a simple black image
-            dummy_image = Image.new(
-                "RGB", (image_width, image_height), color="white"
-            )  # Create a white image
-            dummy_image = add_black_boxes_to_image(dummy_image)  # Add black boxes
+            dummy_image = Image.new("RGB", (image_width, image_height), color="white")
+            dummy_image = add_black_boxes_to_image(dummy_image)
 
-            # Convert the PIL Image to bytes to pass to drawImage
             image_bytes = io.BytesIO()
             dummy_image.save(image_bytes, format="PNG")
             image_bytes.seek(0)
 
-            # Check if the image fits in the current page dimensions
-            x = (i % (page_width // image_width)) * image_width
-            y = page_height - (((i % (page_height // image_height)) + 1) * image_height)
+            cols = max(1, page_width // image_width)
+            rows = max(1, page_height // image_height)
+
+            x = (i % cols) * image_width
+            y = page_height - (((i % rows) + 1) * image_height)
 
             if x + image_width > page_width or y < 0:
                 break
 
-            # Add the image to the PDF
-            can.drawImage(
-                ImageReader(image_bytes), x, y, width=image_width, height=image_height
-            )
+            can.drawImage(ImageReader(image_bytes), x, y, width=image_width, height=image_height)
             box_counter += 1
 
         can.showPage()
         can.save()
         packet.seek(0)
+
         new_pdf = PdfReader(packet)
         writer.add_page(new_pdf.pages[0])
 
-    # Write the PDF to file
     with open(file_name, "wb") as f:
         writer.write(f)
-
-    # Clean up temporary image files
-    for i in range(image_count):
-        temp_image_path = f"temp_image_{i}.png"
-        if os.path.exists(temp_image_path):
-            os.remove(temp_image_path)
 
 
 @given("the pdf contains {image_count:d} images on {page_count:d} pages")
 def step_pdf_contains_images(context, image_count, page_count):
-    if not hasattr(context, "param_name"):
+    if not hasattr(context, "param_name") or context.param_name is None:
         context.param_name = "default"
+
     context.file_name = "genericNonCustomisableName.pdf"
     create_pdf_with_black_boxes(context.file_name, image_count, page_count)
+
     if not hasattr(context, "files"):
         context.files = {}
+
     if context.param_name in context.files:
         context.files[context.param_name].close()
+
     context.files[context.param_name] = open(context.file_name, "rb")
 
 
 def create_pdf_with_black_boxes(file_name, image_count, page_count):
-
     page_width, page_height = letter
     writer = PdfWriter()
     box_counter = 0
 
-    for page in range(page_count):
+    for _ in range(page_count):
         packet = io.BytesIO()
         can = canvas.Canvas(packet, pagesize=(page_width, page_height))
 
-        boxes_per_page = image_count // page_count + (
-            1 if image_count % page_count != 0 else 0
-        )
+        boxes_per_page = image_count // page_count + (1 if image_count % page_count != 0 else 0)
+
         for i in range(boxes_per_page):
             if box_counter >= image_count:
                 break
 
-            # Create a black box image
             dummy_image = Image.new("RGB", (100, 100), color="black")
             image_bytes = io.BytesIO()
             dummy_image.save(image_bytes, format="PNG")
             image_bytes.seek(0)
 
-            x = (i % (page_width // 100)) * 100
-            y = page_height - (((i % (page_height // 100)) + 1) * 100)
+            cols = max(1, page_width // 100)
+            rows = max(1, page_height // 100)
+
+            x = (i % cols) * 100
+            y = page_height - (((i % rows) + 1) * 100)
 
             if x + 100 > page_width or y < 0:
                 break
@@ -213,6 +215,7 @@ def create_pdf_with_black_boxes(file_name, image_count, page_count):
         can.showPage()
         can.save()
         packet.seek(0)
+
         new_pdf = PdfReader(packet)
         writer.add_page(new_pdf.pages[0])
 
@@ -224,7 +227,7 @@ def create_pdf_with_black_boxes(file_name, image_count, page_count):
 def step_pdf_contains_pages_with_random_text(context, page_count):
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=letter)
-    width, height = letter
+    _, height = letter
 
     for _ in range(page_count):
         text = "".join(random.choices(string.ascii_letters + string.digits, k=100))
@@ -244,7 +247,7 @@ def step_pdf_contains_pages_with_random_text(context, page_count):
 def step_pdf_pages_contain_text(context, text):
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=letter)
-    width, height = letter
+    _, height = letter
 
     for _ in range(len(PdfReader(context.file_name).pages)):
         c.drawString(100, height - 100, text)
@@ -263,11 +266,15 @@ def step_pdf_pages_contain_text(context, text):
 def step_encrypt_pdf(context, password):
     writer = PdfWriter()
     reader = PdfReader(context.file_name)
+
     for i in range(len(reader.pages)):
         writer.add_page(reader.pages[i])
+
     writer.encrypt(password)
+
     with open(context.file_name, "wb") as f:
         writer.write(f)
+
     context.files[context.param_name].close()
     context.files[context.param_name] = open(context.file_name, "rb")
 
@@ -296,35 +303,31 @@ def save_generated_pdf(context, filename):
 
 @when('I send a GET request to "{endpoint}"')
 def step_send_get_request(context, endpoint):
-    base_url = "http://localhost:8080"
-    full_url = f"{base_url}{endpoint}"
+    full_url = f"{BASE_URL}{endpoint}"
     response = requests.get(full_url, headers=API_HEADERS, timeout=60)
     context.response = response
 
 
 @when('I send a GET request to "{endpoint}" with parameters')
 def step_send_get_request_with_params(context, endpoint):
-    base_url = "http://localhost:8080"
     params = {row["parameter"]: row["value"] for row in context.table}
-    full_url = f"{base_url}{endpoint}"
+    full_url = f"{BASE_URL}{endpoint}"
     response = requests.get(full_url, params=params, headers=API_HEADERS, timeout=60)
     context.response = response
 
 
 @when('I send the API request to the endpoint "{endpoint}"')
 def step_send_api_request(context, endpoint):
-    url = f"http://localhost:8080{endpoint}"
+    url = f"{BASE_URL}{endpoint}"
     files = context.files if hasattr(context, "files") else {}
 
     if not hasattr(context, "request_data") or context.request_data is None:
         context.request_data = {}
 
     form_data = []
+
     for key, value in context.request_data.items():
-        # Handle list parameters (like 'languages') - send multiple form fields
-        # Split comma-separated values or treat single values as single-item lists
         if key == "languages":
-            # Split by comma if present, otherwise treat as single value
             values = [v.strip() for v in value.split(",")] if "," in value else [value]
             for val in values:
                 form_data.append((key, (None, val)))
@@ -337,8 +340,7 @@ def step_send_api_request(context, endpoint):
         print(f"form_data {file.name} with {mime_type}")
         form_data.append((key, (file.name, file, mime_type)))
 
-    # Set timeout to 300 seconds (5 minutes) to prevent infinite hangs
-    print(f"Sending POST request to {endpoint} with timeout=300s")
+    print(f"Sending POST request to {url} with timeout=300s")
     response = requests.post(url, files=form_data, headers=API_HEADERS, timeout=300)
     context.response = response
 
@@ -372,6 +374,7 @@ def step_check_response_pdf_not_passworded(context):
 @then("the response PDF is passworded")
 def step_check_response_pdf_passworded(context):
     response_file = io.BytesIO(context.response.content)
+
     try:
         reader = PdfReader(response_file)
         assert reader.is_encrypted
@@ -395,8 +398,8 @@ def step_check_response_status_code(context, status_code):
 @then('the response should contain error message "{message}"')
 def step_check_response_error_message(context, message):
     response_json = context.response.json()
-    # Check for error message in both "error" (old format) and "detail" (RFC 7807 ProblemDetail)
     error_message = response_json.get("error") or response_json.get("detail")
+
     assert (
         error_message == message
     ), f"Expected error message '{message}' but got '{error_message}'"
@@ -407,21 +410,24 @@ def step_check_response_pdf_metadata(context, metadata_key, metadata_value):
     response_file = io.BytesIO(context.response.content)
     reader = PdfReader(response_file)
     metadata = reader.metadata
+
     assert (
         metadata.get("/" + metadata_key) == metadata_value
-    ), f"Expected {metadata_key} to be '{metadata_value}' but got '{metadata.get(metadata_key)}'"
+    ), f"Expected {metadata_key} to be '{metadata_value}' but got '{metadata.get('/' + metadata_key)}'"
 
 
 @then('the response file should have extension "{extension}"')
 def step_check_response_file_extension(context, extension):
     content_disposition = context.response.headers.get("Content-Disposition", "")
     filename = ""
+
     if content_disposition:
         parts = content_disposition.split(";")
         for part in parts:
             if part.strip().startswith("filename"):
                 filename = part.split("=")[1].strip().strip('"')
                 break
+
     assert filename.endswith(
         extension
     ), f"Expected file extension {extension} but got {filename}. Response content: {context.response.content}"
@@ -439,6 +445,7 @@ def step_check_response_pdf_page_count(context, page_count):
     response_file = io.BytesIO(context.response.content)
     reader = PdfReader(io.BytesIO(response_file.getvalue()))
     actual_page_count = len(reader.pages)
+
     assert (
         actual_page_count == page_count
     ), f"Expected {page_count} pages but got {actual_page_count} pages"
@@ -447,20 +454,22 @@ def step_check_response_pdf_page_count(context, page_count):
 @then("the response ZIP should contain {file_count:d} files")
 def step_check_response_zip_file_count(context, file_count):
     response_file = io.BytesIO(context.response.content)
+
     with zipfile.ZipFile(io.BytesIO(response_file.getvalue())) as zip_file:
         actual_file_count = len(zip_file.namelist())
+
     assert (
         actual_file_count == file_count
     ), f"Expected {file_count} files but got {actual_file_count} files"
 
 
-@then(
-    "the response ZIP file should contain {doc_count:d} documents each having {pages_per_doc:d} pages"
-)
+@then("the response ZIP file should contain {doc_count:d} documents each having {pages_per_doc:d} pages")
 def step_check_response_zip_doc_page_count(context, doc_count, pages_per_doc):
     response_file = io.BytesIO(context.response.content)
+
     with zipfile.ZipFile(io.BytesIO(response_file.getvalue())) as zip_file:
         actual_doc_count = len(zip_file.namelist())
+
         assert (
             actual_doc_count == doc_count
         ), f"Expected {doc_count} documents but got {actual_doc_count} documents"
@@ -469,6 +478,7 @@ def step_check_response_zip_doc_page_count(context, doc_count, pages_per_doc):
             with zip_file.open(file_name) as pdf_file:
                 reader = PdfReader(pdf_file)
                 actual_pages_per_doc = len(reader.pages)
+
                 assert (
                     actual_pages_per_doc == pages_per_doc
                 ), f"Expected {pages_per_doc} pages per document but got {actual_pages_per_doc} pages in document {file_name}"
@@ -477,6 +487,7 @@ def step_check_response_zip_doc_page_count(context, doc_count, pages_per_doc):
 @then('the JSON value of "{key}" should be "{expected_value}"')
 def step_check_json_value(context, key, expected_value):
     actual_value = context.response.json().get(key)
+
     assert (
         actual_value == expected_value
     ), f"Expected JSON value for '{key}' to be '{expected_value}' but got '{actual_value}'"
@@ -485,10 +496,9 @@ def step_check_json_value(context, key, expected_value):
 @then(
     'JSON list entry containing "{identifier_key}" as "{identifier_value}" should have "{target_key}" as "{target_value}"'
 )
-def step_check_json_list_entry(
-    context, identifier_key, identifier_self, target_key, target_value
-):
+def step_check_json_list_entry(context, identifier_key, identifier_value, target_key, target_value):
     json_response = context.response.json()
+
     for entry in json_response:
         if entry.get(identifier_key) == identifier_value:
             assert (
@@ -504,6 +514,7 @@ def step_check_json_list_entry(
 @then('the response should match the regex "{pattern}"')
 def step_response_matches_regex(context, pattern):
     response_text = context.response.text
+
     assert re.match(
         pattern, response_text
     ), f"Response '{response_text}' does not match the expected pattern '{pattern}'"
